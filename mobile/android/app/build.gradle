@@ -68,6 +68,9 @@ android {
     release {
       def hasKeystore = file("../key.jks").exists() && file("../key.jks").length() > 0
       signingConfig hasKeystore ? signingConfigs.release : signingConfigs.debug
+      applicationIdSuffix '.zoom'
+      versionNameSuffix '-zoom'
+      resValue "string", "app_name", "Immich Zoom"
       proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
 
       def prNumber = System.getenv("PR_NUMBER")
