@@ -11,6 +11,7 @@ import 'package:immich_mobile/domain/models/memory.model.dart';
 import 'package:immich_mobile/presentation/widgets/images/image_provider.dart';
 import 'package:immich_mobile/presentation/widgets/memory/memory_bottom_info.widget.dart';
 import 'package:immich_mobile/presentation/widgets/memory/memory_card.widget.dart';
+import 'package:immich_mobile/presentation/widgets/memory/memory_zoomable.widget.dart';
 import 'package:immich_mobile/providers/asset_viewer/asset_viewer.provider.dart';
 import 'package:immich_mobile/providers/haptic_feedback.provider.dart';
 import 'package:immich_mobile/utils/system_ui.utils.dart';
@@ -40,6 +41,12 @@ class MemoryPage extends HookConsumerWidget {
     const bgColor = Colors.black;
     final currentAsset = useState<RemoteAsset?>(null);
     final isTapScrolling = useState(false);
+
+    /// True while an image is zoomed in or being pinched; disables page swiping
+    final isZoomLocked = useState(false);
+    final pagePhysics = isZoomLocked.value
+        ? const NeverScrollableScrollPhysics()
+        : const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics());
 
     const nextPageDelta = 1;
     const previousPageDelta = -1;
@@ -242,7 +249,7 @@ class MemoryPage extends HookConsumerWidget {
           child: AbsorbPointer(
             absorbing: isTapScrolling.value,
             child: PageView.builder(
-              physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
+              physics: pagePhysics,
               scrollDirection: Axis.vertical,
               controller: memoryPageController,
               onPageChanged: (pageNumber) {
@@ -303,50 +310,31 @@ class MemoryPage extends HookConsumerWidget {
                       child: Stack(
                         children: [
                           PageView.builder(
-                            physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
+                            physics: pagePhysics,
                             controller: assetController,
                             onPageChanged: onAssetChanged,
                             scrollDirection: Axis.horizontal,
                             itemCount: memories[mIndex].assets.length,
                             itemBuilder: (context, index) {
                               final asset = memories[mIndex].assets[index];
-                              return Stack(
-                                children: [
-                                  ColoredBox(
-                                    color: Colors.black,
-                                    child: MemoryCard(
-                                      asset: asset,
-                                      memory: memories[mIndex],
-                                      showTitle: index == 0,
-                                      isCurrent: mIndex == currentMemoryIndex.value && index == currentAssetPage.value,
-                                    ),
+                              return MemoryZoomable(
+                                enabled: asset.isImage,
+                                onTapPrevious: () => toPreviousAsset(index),
+                                onTapNext: () => toNextAsset(index),
+                                onLockChanged: (locked) {
+                                  if (context.mounted) {
+                                    isZoomLocked.value = locked;
+                                  }
+                                },
+                                child: ColoredBox(
+                                  color: Colors.black,
+                                  child: MemoryCard(
+                                    asset: asset,
+                                    memory: memories[mIndex],
+                                    showTitle: index == 0,
+                                    isCurrent: mIndex == currentMemoryIndex.value && index == currentAssetPage.value,
                                   ),
-                                  Positioned.fill(
-                                    child: Row(
-                                      children: [
-                                        // Left side of the screen
-                                        Expanded(
-                                          child: GestureDetector(
-                                            behavior: HitTestBehavior.translucent,
-                                            onTap: () {
-                                              toPreviousAsset(index);
-                                            },
-                                          ),
-                                        ),
-
-                                        // Right side of the screen
-                                        Expanded(
-                                          child: GestureDetector(
-                                            behavior: HitTestBehavior.translucent,
-                                            onTap: () {
-                                              toNextAsset(index);
-                                            },
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ],
+                                ),
                               );
                             },
                           ),
