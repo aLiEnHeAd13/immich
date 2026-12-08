@@ -1,0 +1,44 @@
+name: Build Immich Zoom APK
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  MISE_EXPERIMENTAL: '1'
+  MISE_ENV: ci
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: ''
+
+      - name: Setup Mise (Flutter, Java, Node, ...)
+        uses: jdx/mise-action@v2
+        with:
+          working_directory: ./mobile
+          cache: true
+
+      - name: Install dependencies
+        run: mise run //mobile:install
+
+      - name: Codegen
+        run: mise run //mobile:codegen
+
+      - name: Build release APK (applicationId app.alextran.immich.zoom)
+        working-directory: ./mobile
+        run: flutter build apk --release --split-per-abi --target-platform android-arm64,android-arm
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: immich-zoom-apk
+          path: mobile/build/app/outputs/flutter-apk/*.apk
