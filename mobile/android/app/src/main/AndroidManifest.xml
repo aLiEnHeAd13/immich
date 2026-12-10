@@ -198,7 +198,7 @@
     </activity>
   </application>
 
-
+  <package android:name="org.videolan.vlc" />
   <queries>
     <intent>
       <action android:name="android.intent.action.VIEW" />
