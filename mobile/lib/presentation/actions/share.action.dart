@@ -36,11 +36,6 @@ class ShareAction extends AssetActionBuilder {
     );
   }
 
-  /// Shares [assets] using the user's configured share quality, showing the progress dialog.
-  /// Usable outside of the action system (e.g. from the memory viewer).
-  Future<void> shareWithDefaults(BuildContext context, WidgetRef ref, List<BaseAsset> assets) =>
-      _share(context, ref, assets, ref.read(appConfigProvider).share.fileType);
-
   Future<void> _promptQualityAndShare(BuildContext context, WidgetRef ref, List<BaseAsset> assets) async {
     // Only show preview option when at least one of the assets is not a video
     final showPreview = assets.any((asset) => !asset.isVideo);
