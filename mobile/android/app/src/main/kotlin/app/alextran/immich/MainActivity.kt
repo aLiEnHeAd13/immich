@@ -33,6 +33,7 @@ class MainActivity : FlutterFragmentActivity() {
     super.configureFlutterEngine(flutterEngine)
     registerPlugins(this, flutterEngine)
     flutterEngine.plugins.add(PasskeyPlugin())
+    flutterEngine.plugins.add(app.alextran.immich.vlc.VlcPlugin())
   }
 
   override fun onNewIntent(intent: Intent) {
