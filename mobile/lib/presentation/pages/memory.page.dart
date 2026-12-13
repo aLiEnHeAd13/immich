@@ -15,6 +15,7 @@ import 'package:immich_mobile/presentation/widgets/memory/memory_zoomable.widget
 import 'package:immich_mobile/providers/asset_viewer/asset_viewer.provider.dart';
 import 'package:immich_mobile/providers/haptic_feedback.provider.dart';
 import 'package:immich_mobile/utils/system_ui.utils.dart';
+import 'package:immich_mobile/utils/vlc_launcher.dart';
 import 'package:immich_mobile/widgets/memories/memory_epilogue.dart';
 import 'package:immich_mobile/widgets/memories/memory_progress_indicator.dart';
 
@@ -358,9 +359,16 @@ class MemoryPage extends HookConsumerWidget {
                           ),
                           if (currentAsset.value != null && currentAsset.value!.isVideo)
                             Positioned(
-                              bottom: 24,
-                              right: 32,
-                              child: Icon(Icons.videocam_outlined, color: Colors.grey[200]),
+                              bottom: 12,
+                              right: 20,
+                              child: IconButton(
+                                tooltip: Localizations.localeOf(context).languageCode == 'de'
+                                    ? 'In VLC öffnen'
+                                    : 'Open in VLC',
+                                padding: const EdgeInsets.all(12),
+                                onPressed: () => VlcLauncher.open(context, currentAsset.value!),
+                                icon: Icon(Icons.videocam_outlined, color: Colors.grey[200]),
+                              ),
                             ),
                         ],
                       ),
