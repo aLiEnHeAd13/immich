@@ -11,7 +11,7 @@ import 'package:logging/logging.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
-/// Opens videos that the built-in player can't handle (e.g. *.mts) in VLC.
+/// Opens a video in VLC (Android only).
 ///
 /// The original file is downloaded to the cache and handed to VLC through a
 /// small native helper (see VlcPlugin.kt).
@@ -21,32 +21,6 @@ class VlcLauncher {
   static final Logger _log = Logger('VlcLauncher');
   static const MethodChannel _channel = MethodChannel('immich_zoom/vlc');
   static const String _cacheDir = 'vlc-playback';
-
-  /// File extensions (lowercase, with dot) that get the "Open in VLC" button.
-  /// Add or remove entries here to change which videos are affected.
-  static const Set<String> externalPlayerExtensions = {
-    '.mts',
-    '.m2ts',
-    '.m2t',
-    '.ts',
-    '.avi',
-    '.wmv',
-    '.flv',
-    '.mpg',
-    '.mpeg',
-    '.vob',
-    '.divx',
-    '.asf',
-    '.rm',
-    '.rmvb',
-  };
-
-  static bool needsExternalPlayer(BaseAsset asset) {
-    if (!Platform.isAndroid || !asset.isVideo) {
-      return false;
-    }
-    return externalPlayerExtensions.contains(p.extension(asset.name).toLowerCase());
-  }
 
   static String _t(BuildContext context, String de, String en) =>
       Localizations.localeOf(context).languageCode == 'de' ? de : en;
@@ -58,6 +32,18 @@ class VlcLauncher {
   }
 
   static Future<void> open(BuildContext context, BaseAsset asset) async {
+    // Do nothing at all if VLC isn't installed.
+    try {
+      if (await _channel.invokeMethod<bool>('isInstalled') != true) {
+        return;
+      }
+    } catch (_) {
+      return;
+    }
+    if (!context.mounted) {
+      return;
+    }
+
     final remoteId = asset.remoteId;
     if (remoteId == null) {
       _showMessage(context, _t(context, 'Video ist nicht auf dem Server verfügbar.', 'Video is not available on the server.'));
@@ -141,10 +127,7 @@ class VlcLauncher {
     }
 
     try {
-      final result = await _channel.invokeMethod<String>('open', {'path': path});
-      if (result == 'not_installed') {
-        _showMessage(context, _t(context, 'VLC ist nicht installiert.', 'VLC is not installed.'));
-      }
+      await _channel.invokeMethod<String>('open', {'path': path});
     } catch (error, stack) {
       _log.severe('Failed to launch VLC', error, stack);
       _showMessage(context, _t(context, 'VLC konnte nicht geöffnet werden.', 'Could not open VLC.'));
