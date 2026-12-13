@@ -8,7 +8,6 @@ import 'package:immich_mobile/extensions/datetime_extensions.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/presentation/widgets/memory/memory_title.widget.dart';
 import 'package:immich_mobile/routing/router.dart';
-import 'package:immich_mobile/utils/vlc_launcher.dart';
 import 'package:intl/intl.dart';
 
 class MemoryBottomInfo extends StatelessWidget {
@@ -23,7 +22,7 @@ class MemoryBottomInfo extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.all(16.0),
       child: Row(
-        spacing: 8.0,
+        spacing: 16.0,
         children: [
           Expanded(
             child: Column(
@@ -40,18 +39,6 @@ class MemoryBottomInfo extends StatelessWidget {
               ],
             ),
           ),
-          if (VlcLauncher.needsExternalPlayer(asset))
-            Tooltip(
-              message: Localizations.localeOf(context).languageCode == 'de' ? 'In VLC öffnen' : 'Open in VLC',
-              child: MaterialButton(
-                minWidth: 0,
-                onPressed: () => VlcLauncher.open(context, asset),
-                shape: const CircleBorder(),
-                color: Colors.white.withValues(alpha: 0.2),
-                elevation: 0,
-                child: const Icon(Icons.smart_display_outlined, color: Colors.white),
-              ),
-            ),
           Tooltip(
             message: context.t.view_in_timeline,
             child: MaterialButton(
