@@ -3,6 +3,7 @@ package app.alextran.immich.vlc
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import androidx.core.content.FileProvider
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.plugin.common.MethodCall
@@ -31,6 +32,15 @@ class VlcPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
   }
 
   override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
+    if (call.method == "isInstalled") {
+      val installed = try {
+        context?.packageManager?.getPackageInfo("org.videolan.vlc", 0) != null
+      } catch (e: PackageManager.NameNotFoundException) {
+        false
+      }
+      result.success(installed)
+      return
+    }
     if (call.method != "open") {
       result.notImplemented()
       return
