@@ -34,8 +34,24 @@ jobs:
       - name: Codegen
         run: mise run //mobile:codegen
 
+      - name: Create signing key
+        working-directory: ./mobile
+        env:
+          KEY_JKS: ${{ secrets.KEY_JKS }}
+        run: |
+          if [ -n "$KEY_JKS" ]; then
+            printf "%s" "$KEY_JKS" | base64 -d > android/key.jks
+            echo "Signing key created"
+          else
+            echo "::warning::Secret KEY_JKS missing - APK is signed with a random debug key"
+          fi
+
       - name: Build release APK (applicationId app.alextran.immich.zoom)
         working-directory: ./mobile
+        env:
+          ALIAS: ${{ secrets.ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
         run: flutter build apk --release --split-per-abi --target-platform android-arm64,android-arm
 
       - uses: actions/upload-artifact@v4
