@@ -2,20 +2,86 @@ name: Build Immich Zoom APK
 
 on:
   workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Immich-Tag, z. B. v4.0.0-rc.3 oder v4.0.0'
+        required: true
+        default: 'v4.0.0-rc.3'
+      publish:
+        description: 'APK zusätzlich als Release in diesem Fork veröffentlichen'
+        type: boolean
+        default: true
 
 permissions:
-  contents: read
+  contents: write # needed to create the release
 
 env:
   MISE_EXPERIMENTAL: '1'
   MISE_ENV: ci
+  TAG: ${{ inputs.tag }}
 
 jobs:
   build-apk:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
     steps:
-      - uses: actions/checkout@v4
+      - name: Check tag format
+        run: |
+          if ! printf '%s' "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?$'; then
+            echo "::error::Tag must look like v4.0.0 or v4.0.0-rc.3"
+            exit 1
+          fi
+
+      # Only the patch file is needed from this repository
+      - name: Checkout this repository (patch)
+        uses: actions/checkout@v4
+        with:
+          path: fork
+          sparse-checkout: immich-zoom.patch
+          sparse-checkout-cone-mode: false
+
+      - name: Checkout official Immich release
+        uses: actions/checkout@v4
+        with:
+          repository: immich-app/immich
+          ref: ${{ inputs.tag }}
+          path: immich
+
+      - name: Apply Zoom/VLC patch
+        working-directory: immich
+        run: |
+          if ! git apply --whitespace=nowarn ../fork/immich-zoom.patch; then
+            echo "::error::The patch does not apply to $TAG. Upstream changed the same code - the patch has to be updated."
+            exit 1
+          fi
+          git status --short
+
+      # Runs early so that a wrong key/password fails within a minute, not after the long build.
+      - name: Create and verify signing key
+        env:
+          KEY_JKS: ${{ secrets.KEY_JKS }}
+          ALIAS: ${{ secrets.ALIAS }}
+          STORE_PW: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          KEY_PW: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEY_JKS" ]; then
+            echo "::error::Secret KEY_JKS is missing - an APK with a random key could not update your installed app"
+            exit 1
+          fi
+          printf "%s" "$KEY_JKS" | base64 -d > immich/mobile/android/key.jks
+          echo "key.jks size: $(stat -c %s immich/mobile/android/key.jks) bytes"
+          if [ "$STORE_PW" != "$KEY_PW" ]; then
+            echo "::error::ANDROID_STORE_PASSWORD and ANDROID_KEY_PASSWORD are not identical"
+            exit 1
+          fi
+          case "$STORE_PW" in
+            *[[:space:]]*) echo "::error::Password secret contains a space or line break"; exit 1 ;;
+          esac
+          if ! keytool -list -keystore immich/mobile/android/key.jks -storepass "$STORE_PW" -alias "$ALIAS"; then
+            echo "::error::keytool cannot open the key: wrong password, wrong ALIAS, or KEY_JKS was copied incompletely"
+            exit 1
+          fi
+          echo "Signing key OK"
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
@@ -25,29 +91,19 @@ jobs:
       - name: Setup Mise (Flutter, Java, Node, ...)
         uses: jdx/mise-action@v2
         with:
-          working_directory: ./mobile
+          working_directory: ./immich/mobile
           cache: true
 
       - name: Install dependencies
+        working-directory: immich
         run: mise run //mobile:install
 
       - name: Codegen
+        working-directory: immich
         run: mise run //mobile:codegen
 
-      - name: Create signing key
-        working-directory: ./mobile
-        env:
-          KEY_JKS: ${{ secrets.KEY_JKS }}
-        run: |
-          if [ -n "$KEY_JKS" ]; then
-            printf "%s" "$KEY_JKS" | base64 -d > android/key.jks
-            echo "Signing key created"
-          else
-            echo "::warning::Secret KEY_JKS missing - APK is signed with a random debug key"
-          fi
-
-      - name: Build release APK (applicationId app.alextran.immich.zoom)
-        working-directory: ./mobile
+      - name: Build release APK
+        working-directory: immich/mobile
         env:
           ALIAS: ${{ secrets.ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
@@ -56,5 +112,28 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: immich-zoom-apk
-          path: mobile/build/app/outputs/flutter-apk/*.apk
+          name: immich-zoom-apk-${{ inputs.tag }}
+          path: immich/mobile/build/app/outputs/flutter-apk/*.apk
+
+      - name: Publish release in this repository
+        if: ${{ inputs.publish }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          for f in immich/mobile/build/app/outputs/flutter-apk/app-*-release.apk; do
+            b=$(basename "$f")
+            cp "$f" "out/immich-zoom-${TAG}-${b#app-}"
+          done
+          flags=""
+          case "$TAG" in *-rc.*) flags="--prerelease" ;; esac
+          rel="${TAG}-zoom"
+          if gh release view "$rel" >/dev/null 2>&1; then
+            gh release upload "$rel" out/*.apk --clobber
+          else
+            gh release create "$rel" out/*.apk $flags \
+              --title "Immich Zoom $TAG" \
+              --notes "Unofficial build of immich-app/immich $TAG with pinch-to-zoom and VLC button in memories. Installs next to the official app."
+          fi
